@@ -23,7 +23,7 @@ def insert_and_update_control_table(tables, conn, sf_database, sf_schema):
 
         exception_fct_insert_query = f"""
             INSERT INTO {sf_database}.{sf_schema}.control_table (table_name, max_etl_update_dttm, last_sync_dttm, last_sync_status, comment)
-            VALUES ('icedw_exception_fct', '1970-01-01 00:00:00'::TIMESTAMP, NULL, NULL, NULL)
+            VALUES ('example_table_exception_fct', '1970-01-01 00:00:00'::TIMESTAMP, NULL, NULL, NULL)
         """
         cursor.execute(exception_fct_insert_query)
 

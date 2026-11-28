@@ -85,37 +85,27 @@ def main():
 
     snowflake = SnowflakeConnector(config, private_key)
 
-    # test connections
-    if not postgres.test_connection():
-        logging.error("Unable to connect to PostgreSQL")
-        exit(1)
+    try:
+        # test_connection() opens a connection if none exists.
+        if not postgres.test_connection():
+            raise RuntimeError("Unable to connect to PostgreSQL")
+        if not snowflake.test_connection():
+            raise RuntimeError("Unable to connect to Snowflake")
 
-    if not snowflake.test_connection():
-        logging.error("Unable to connect to Snowflake")
-        exit(1)
+        logging.info("All connections established.")
+        tables = ast.literal_eval(config["tables"])
+        pipeline = SyncPipeline(
+            postgres, snowflake, tables,
+            config["pg_schema"],
+            config["sf_database"],
+            config["sf_schema"],
+        )
+        pipeline.run()
+        logging.info("ETL Instance Completed")
+    finally:
+        postgres.close()
+        snowflake.close()
 
-    postgres.connect()
-    snowflake.connect()
-
-    logging.info("All connections established.")
-
-    tables = ast.literal_eval(config["tables"])
-
-    pipeline = SyncPipeline(
-        postgres,
-        snowflake,
-        tables,
-        config["pg_schema"],
-        config["sf_database"],
-        config["sf_schema"]
-    )
-
-    pipeline.run()
-
-    postgres.close()
-    snowflake.close()
-
-    logging.info("ETL Instance Completed")
 
 if __name__ == "__main__":
     main()

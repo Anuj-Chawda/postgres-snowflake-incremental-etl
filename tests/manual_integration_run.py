@@ -27,12 +27,12 @@ def main():
     config = ConfigLoader.load(str(config_path))
     tables = ast.literal_eval(config["tables"])
 
-    # Safety checks: never use the existing iceDQ source.
+    # Restrict execution to dedicated integration-test resources.
     if (
         config["pg_host"].lower() not in ("localhost", "127.0.0.1")
         or config["pg_database"].lower() != "etl_test_db"
         or config["pg_schema"].lower() != "public"
-        or config["sf_database"].upper() != "ICEDQ_DB"
+        or not str(config["sf_database"]).strip()
         or config["sf_schema"].upper() != "ETL_INTEGRATION_TEST"
         or tables != ["etl_integration_test"]
     ):

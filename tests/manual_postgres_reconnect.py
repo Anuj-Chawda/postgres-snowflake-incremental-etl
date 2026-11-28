@@ -13,8 +13,14 @@ def main():
     project_root = Path(__file__).resolve().parent.parent
 
     config = ConfigLoader.load(
-        str(project_root / "config.yaml")
+        str(project_root / "config.integration.yaml")
     )
+
+    if (
+        config["pg_host"].lower() not in ("localhost", "127.0.0.1")
+        or config["pg_database"].lower() != "etl_test_db"
+    ):
+        raise RuntimeError("Manual test requires the isolated local PostgreSQL database")
 
     password = decrypt_data(config["pg_password"])
 

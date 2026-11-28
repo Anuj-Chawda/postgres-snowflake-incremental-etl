@@ -51,7 +51,7 @@ def test_no_new_data():
     query = mock_read_sql.call_args.args[0]
 
     assert "FROM public.customers" in query
-    assert "etl_update_dttm >" in query
+    assert "etl_update_dttm >=" in query
     assert "2026-11-20 10:00:00" in query
 
     # Verify that an empty load is recorded.
@@ -180,7 +180,8 @@ def test_load_failure_does_not_advance_watermark():
             side_effect=RuntimeError("Simulated Snowflake load failure"),
         ) as mock_load,
     ):
-        loader.load_tables()
+        with pytest.raises(RuntimeError, match="ETL failed"):
+            loader.load_tables()
 
     # The loader attempted to process the table.
     mock_load.assert_called_once_with(
@@ -821,7 +822,8 @@ def test_postgres_disconnect_triggers_reconnection():
             side_effect=simulate_table_load,
         ) as mock_load,
     ):
-        loader.load_tables()
+        with pytest.raises(RuntimeError, match="ETL failed"):
+            loader.load_tables()
 
     # The failed table should be marked as failed.
     control_table.mark_failure.assert_called_once_with(
@@ -884,7 +886,8 @@ def test_snowflake_failure_does_not_reconnect_postgres():
             side_effect=simulate_table_load,
         ) as mock_load,
     ):
-        loader.load_tables()
+        with pytest.raises(RuntimeError, match="ETL failed"):
+            loader.load_tables()
 
     # The failed table must be recorded.
     control_table.mark_failure.assert_called_once_with(
@@ -899,3 +902,25 @@ def test_snowflake_failure_does_not_reconnect_postgres():
     assert mock_load.call_count == 2
     assert mock_load.call_args_list[0].args[0] == "customers"
     assert mock_load.call_args_list[1].args[0] == "orders"
+
+
+def test_composite_primary_key_fails_before_writes():
+    postgres = MagicMock()
+    postgres.pg_uri = "postgresql://test_user@localhost/test_db"
+    snowflake = MagicMock()
+    loader = TableLoader(
+        postgres=postgres,
+        snowflake=snowflake,
+        control_table=MagicMock(),
+        tables=["customers"],
+        pg_schema="public",
+        sf_database="TEST_DB",
+        sf_schema="TEST_SCHEMA",
+    )
+    with patch(
+        "loaders.table_loader.get_primary_keys",
+        return_value={"customers": ["tenant_id", "customer_id"]},
+    ):
+        with pytest.raises(RuntimeError, match="exactly one primary-key column"):
+            loader.load_tables()
+    snowflake.connection.cursor.assert_not_called()

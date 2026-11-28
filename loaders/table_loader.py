@@ -30,53 +30,57 @@ class TableLoader:
         self.sf_schema = sf_schema
 
     def load_tables(self):
-
         logger.info("Starting table load process")
-
         pk_keys = get_primary_keys(self.postgres.pg_uri, self.pg_schema)
+
+        # Validate all selected keys before writing to any target table.
+        for table in self.tables:
+            keys = pk_keys.get(table, [])
+            if len(keys) != 1:
+                raise RuntimeError(
+                    f"Table {table} requires exactly one primary-key column; "
+                    f"found {keys!r}"
+                )
 
         with self.snowflake.connection.cursor() as cursor:
             clean_prev_instance_temp_tables(
-                cursor,
-                self.sf_database,
-                self.sf_schema
+                cursor, self.sf_database, self.sf_schema
             )
 
+        failed_tables = []
         for table in self.tables:
-
             try:
-
                 self._load_single_table(table, pk_keys)
-
-
             except Exception as e:
+                failed_tables.append(table)
+                logger.exception("Failed loading table %s", table)
+                self.control_table.mark_failure(table, "Data load error")
 
-                logger.error("Failed loading table %s: %s", table, e)
-
-                self.control_table.mark_failure(
-                    table,
-                    "Data load error"
-                )
-
-                # Recover only when SQLAlchemy identifies a
-                # database connection invalidation.
                 if isinstance(e, DBAPIError) and e.connection_invalidated:
-
                     logger.warning(
                         "PostgreSQL connection lost while loading %s. "
-                        "Attempting reconnection.",
-                        table,
+                        "Attempting reconnection.", table
                     )
-
                     try:
                         self.postgres.reconnect()
-
                     except Exception:
                         logger.exception(
                             "PostgreSQL reconnection failed. "
                             "Stopping further table processing."
                         )
                         raise
+
+        logger.info(
+            "Table load summary: %d succeeded, %d failed; failed tables: %s",
+            len(self.tables) - len(failed_tables),
+            len(failed_tables),
+            ", ".join(failed_tables) if failed_tables else "none",
+        )
+        if failed_tables:
+            raise RuntimeError(
+                f"ETL failed for {len(failed_tables)} table(s): "
+                + ", ".join(failed_tables)
+            )
 
     def _load_single_table(self, table, pk_keys):
 
@@ -87,7 +91,7 @@ class TableLoader:
         query = f"""
             SELECT *
             FROM {self.pg_schema}.{table}
-            WHERE etl_update_dttm > CAST('{last_load_time}' AS timestamp)
+            WHERE etl_update_dttm >= CAST('{last_load_time}' AS timestamp)
         """
 
         df = pd.read_sql_query(query, self.postgres.connection)

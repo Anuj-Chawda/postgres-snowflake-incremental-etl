@@ -15,7 +15,7 @@ from lib.decryption import decrypt_data
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATABASE = "ICEDQ_DB"
+DATABASE = ConfigLoader.load(str(PROJECT_ROOT / "config.integration.yaml"))["sf_database"].upper()
 SCHEMA = "ETL_INTEGRATION_TEST"
 TABLE = "etl_integration_test"
 
@@ -59,7 +59,7 @@ def main():
     if (
         config["pg_host"].lower() not in ("localhost", "127.0.0.1")
         or config["pg_database"].lower() != "etl_test_db"
-        or config["sf_database"].upper() != DATABASE
+        or not str(config["sf_database"]).strip()
         or config["sf_schema"].upper() != SCHEMA
         or ast.literal_eval(config["tables"]) != [TABLE]
     ):
